@@ -1,4 +1,4 @@
-"""Generates icon.ico, a dark tile with a tricolor gauge. Run: python make_icon.py"""
+"""Generates icon.ico and icon.png, a dark tile with a tricolor gauge. Run: python make_icon.py"""
 
 import math
 from pathlib import Path
@@ -28,3 +28,6 @@ d.ellipse((cx - 95, cy - 95, cx + 95, cy + 95), fill=(235, 238, 242))
 base = img.resize((256, 256), Image.LANCZOS)
 sizes = [(16, 16), (20, 20), (24, 24), (32, 32), (40, 40), (48, 48), (64, 64), (128, 128), (256, 256)]
 base.save(Path(__file__).with_name("icon.ico"), sizes=sizes)
+
+# The README shows this one, since GitHub doesn't reliably render .ico files.
+base.save(Path(__file__).with_name("icon.png"))
