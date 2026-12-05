@@ -8,7 +8,6 @@ use std::cell::Cell;
 use std::mem::{size_of, zeroed};
 use std::ptr::{null, null_mut};
 
-use windows_sys::core::w;
 use windows_sys::Win32::Foundation::*;
 use windows_sys::Win32::Graphics::Gdi::*;
 use windows_sys::Win32::System::Threading::GetCurrentThreadId;
@@ -16,6 +15,7 @@ use windows_sys::Win32::UI::Controls::{DRAWITEMSTRUCT, MEASUREITEMSTRUCT, ODT_ME
 use windows_sys::Win32::UI::HiDpi::GetDpiForSystem;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{VK_LEFT, VK_RIGHT};
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
+use windows_sys::core::w;
 
 use crate::*;
 
@@ -42,8 +42,18 @@ pub unsafe fn show(hwnd: HWND) -> usize {
             AppendMenuW(corners, MF_STRING, MENU_CORNER + i, *name);
         }
         AppendMenuW(corners, MF_SEPARATOR, 0, null());
-        AppendMenuW(corners, MF_STRING, MENU_NEXT_CORNER, w!("Next corner\tCtrl+Shift+F11"));
-        AppendMenuW(corners, MF_STRING, MENU_RESET_POSITION, w!("Reset position"));
+        AppendMenuW(
+            corners,
+            MF_STRING,
+            MENU_NEXT_CORNER,
+            w!("Next corner\tCtrl+Shift+F11"),
+        );
+        AppendMenuW(
+            corners,
+            MF_STRING,
+            MENU_RESET_POSITION,
+            w!("Reset position"),
+        );
 
         let menu = CreatePopupMenu();
         AppendMenuW(menu, MF_STRING, MENU_TOGGLE, w!("Show FPS\tCtrl+Shift+F10"));
@@ -53,7 +63,11 @@ pub unsafe fn show(hwnd: HWND) -> usize {
         AppendMenuW(menu, MF_SEPARATOR, 0, null());
         AppendMenuW(menu, MF_POPUP, corners as usize, w!("Position"));
         let moving = with_app(|app| app.moving).unwrap_or(false);
-        let move_label = if moving { w!("Finish moving") } else { w!("Move overlay…") };
+        let move_label = if moving {
+            w!("Finish moving")
+        } else {
+            w!("Move overlay…")
+        };
         AppendMenuW(menu, MF_STRING, MENU_MOVE, move_label);
         AppendMenuW(menu, MF_SEPARATOR, 0, null());
         AppendMenuW(menu, MF_STRING, MENU_QUIT, w!("Exit\tCtrl+Shift+F12"));
@@ -112,7 +126,9 @@ unsafe fn handle(msg: &MSG) -> bool {
 
         match msg.message {
             WM_LBUTTONDOWN | WM_LBUTTONUP | WM_RBUTTONDOWN | WM_RBUTTONUP | WM_MOUSEWHEEL => {
-                let Some((id, rect)) = item_at(msg.pt) else { return false };
+                let Some((id, rect)) = item_at(msg.pt) else {
+                    return false;
+                };
                 if !stays_open(id) {
                     return false;
                 }
@@ -189,11 +205,23 @@ fn step(id: usize, direction: i32) {
 
 fn update_checks() {
     let (menu, corners) = MENUS.get();
-    let Some((enabled, corner)) = with_app(|app| (app.enabled, app.corner)) else { return };
+    let Some((enabled, corner)) = with_app(|app| (app.enabled, app.corner)) else {
+        return;
+    };
     unsafe {
-        CheckMenuItem(menu, MENU_TOGGLE as u32, MF_BYCOMMAND | if enabled { MF_CHECKED } else { MF_UNCHECKED });
+        CheckMenuItem(
+            menu,
+            MENU_TOGGLE as u32,
+            MF_BYCOMMAND | if enabled { MF_CHECKED } else { MF_UNCHECKED },
+        );
         let first = MENU_CORNER as u32;
-        CheckMenuRadioItem(corners, first, first + 3, first + corner as u32, MF_BYCOMMAND);
+        CheckMenuRadioItem(
+            corners,
+            first,
+            first + 3,
+            first + corner as u32,
+            MF_BYCOMMAND,
+        );
     }
 }
 
@@ -218,7 +246,10 @@ fn scale(v: i32) -> i32 {
 
 /// The slider track's horizontal span within an item rect.
 fn track(rect: RECT) -> (i32, i32) {
-    (rect.left + scale(INSET_LEFT), rect.right - scale(INSET_RIGHT))
+    (
+        rect.left + scale(INSET_LEFT),
+        rect.right - scale(INSET_RIGHT),
+    )
 }
 
 pub fn measure(item: &mut MEASUREITEMSTRUCT) {
@@ -242,14 +273,24 @@ pub fn draw(item: &DRAWITEMSTRUCT) {
 
         let mut metrics: NONCLIENTMETRICSW = zeroed();
         metrics.cbSize = size_of::<NONCLIENTMETRICSW>() as u32;
-        SystemParametersInfoW(SPI_GETNONCLIENTMETRICS, metrics.cbSize, (&raw mut metrics).cast(), 0);
+        SystemParametersInfoW(
+            SPI_GETNONCLIENTMETRICS,
+            metrics.cbSize,
+            (&raw mut metrics).cast(),
+            0,
+        );
         let font = CreateFontIndirectW(&metrics.lfMenuFont);
         let old_font = SelectObject(dc, font);
         SetBkMode(dc, TRANSPARENT as i32);
         SetTextColor(dc, GetSysColor(COLOR_MENUTEXT));
 
         let (x0, x1) = track(rc);
-        let mut label = RECT { left: x0, top: rc.top + scale(4), right: x1, bottom: rc.top + scale(24) };
+        let mut label = RECT {
+            left: x0,
+            top: rc.top + scale(4),
+            right: x1,
+            bottom: rc.top + scale(24),
+        };
         let flags = DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX;
         DrawTextW(dc, spec.label, -1, &mut label, flags | DT_LEFT);
         let value_text = etw::wide(&text);
@@ -262,13 +303,28 @@ pub fn draw(item: &DRAWITEMSTRUCT) {
         let accent = GetSysColor(COLOR_HIGHLIGHT);
         let fill = |l: i32, t: i32, r: i32, b: i32, color: COLORREF| {
             let brush = CreateSolidBrush(color);
-            FillRect(dc, &RECT { left: l, top: t, right: r, bottom: b }, brush);
+            FillRect(
+                dc,
+                &RECT {
+                    left: l,
+                    top: t,
+                    right: r,
+                    bottom: b,
+                },
+                brush,
+            );
             DeleteObject(brush);
         };
         let half = scale(1).max(1);
         fill(x0, cy - half, x1, cy + half, 0x0099_9999);
         fill(x0, cy - half, thumb, cy + half, accent);
-        fill(thumb - scale(4), cy - scale(9), thumb + scale(4), cy + scale(9), accent);
+        fill(
+            thumb - scale(4),
+            cy - scale(9),
+            thumb + scale(4),
+            cy + scale(9),
+            accent,
+        );
 
         SelectObject(dc, old_font);
         DeleteObject(font);

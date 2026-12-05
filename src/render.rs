@@ -3,10 +3,10 @@
 use std::mem::{size_of, zeroed};
 use std::ptr::null_mut;
 
-use windows_sys::core::w;
 use windows_sys::Win32::Foundation::{COLORREF, HWND, POINT, RECT, SIZE};
 use windows_sys::Win32::Graphics::Gdi::*;
-use windows_sys::Win32::UI::WindowsAndMessaging::{UpdateLayeredWindow, ULW_ALPHA};
+use windows_sys::Win32::UI::WindowsAndMessaging::{ULW_ALPHA, UpdateLayeredWindow};
+use windows_sys::core::w;
 
 pub struct Style {
     pub px: i32,
@@ -19,7 +19,12 @@ pub struct Style {
 
 /// Renders `text` and shows it so the visible text lands at `place(width, height)`.
 /// Returns the text's screen rect, which excludes the backdrop.
-pub fn draw(hwnd: HWND, text: &str, style: &Style, place: impl FnOnce(i32, i32) -> (i32, i32)) -> RECT {
+pub fn draw(
+    hwnd: HWND,
+    text: &str,
+    style: &Style,
+    place: impl FnOnce(i32, i32) -> (i32, i32),
+) -> RECT {
     let text: Vec<u16> = text.encode_utf16().collect();
     let len = text.len() as i32;
     let px = style.px;
@@ -129,8 +134,14 @@ pub fn draw(hwnd: HWND, text: &str, style: &Style, place: impl FnOnce(i32, i32) 
         UpdateLayeredWindow(
             hwnd,
             screen,
-            &POINT { x: tx - pad, y: ty - pad },
-            &SIZE { cx: wx1 - wx0, cy: wy1 - wy0 },
+            &POINT {
+                x: tx - pad,
+                y: ty - pad,
+            },
+            &SIZE {
+                cx: wx1 - wx0,
+                cy: wy1 - wy0,
+            },
             dc,
             &POINT { x: wx0, y: wy0 },
             0,
@@ -145,7 +156,12 @@ pub fn draw(hwnd: HWND, text: &str, style: &Style, place: impl FnOnce(i32, i32) 
         DeleteDC(dc);
         ReleaseDC(null_mut(), screen);
 
-        RECT { left: tx, top: ty, right: tx + x1 - x0, bottom: ty + y1 - y0 }
+        RECT {
+            left: tx,
+            top: ty,
+            right: tx + x1 - x0,
+            bottom: ty + y1 - y0,
+        }
     }
 }
 

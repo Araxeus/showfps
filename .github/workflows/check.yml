@@ -1,0 +1,62 @@
+name: Check
+
+on:
+  push:
+    branches: [master]
+    paths: &code
+      - src/**
+      - assets/**
+      - build.rs
+      - Cargo.toml
+      - Cargo.lock
+      - .github/workflows/check.yml
+  pull_request:
+    paths: *code
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push to the same pull request replaces its run. Runs on master always finish.
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: short
+
+jobs:
+  check:
+    name: Format, lints and release build
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The runner image ships rustup; this brings its stable toolchain up to date.
+      - name: Update Rust
+        run: rustup update stable --no-self-update && rustup default stable && rustup component add rustfmt clippy
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          # Only master saves, so PRs restore its cache instead of filling the quota.
+          save-if: ${{ github.ref == 'refs/heads/master' }}
+
+      - name: Rustfmt
+        run: cargo fmt --all --check
+
+      - name: Clippy
+        run: cargo clippy --all-targets --locked -- -D warnings
+
+      # The release profile (LTO, the embedded icon and admin manifest) is what ships.
+      - name: Release build
+        run: cargo build --release --locked
+
+      - name: Report the binary size
+        shell: bash
+        run: |
+          size=$(stat -c %s target/release/showfps.exe)
+          echo "\`showfps.exe\`: $size bytes ($((size / 1024)) KiB)" >> "$GITHUB_STEP_SUMMARY"

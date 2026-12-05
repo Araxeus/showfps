@@ -10,10 +10,10 @@ use std::mem::{offset_of, size_of, zeroed};
 use std::ptr::null;
 use std::sync::Mutex;
 
-use windows_sys::core::GUID;
 use windows_sys::Win32::Foundation::{ERROR_ALREADY_EXISTS, ERROR_SUCCESS, WIN32_ERROR};
 use windows_sys::Win32::System::Diagnostics::Etw::*;
 use windows_sys::Win32::System::Performance::{QueryPerformanceCounter, QueryPerformanceFrequency};
+use windows_sys::core::GUID;
 
 const SESSION_NAME: &str = "showfps";
 
@@ -62,7 +62,10 @@ impl Session {
     pub fn start() -> Result<Session, WIN32_ERROR> {
         let mut freq = 0;
         unsafe { QueryPerformanceFrequency(&mut freq) };
-        *STATS.lock().unwrap() = Some(Stats { freq, streams: HashMap::new() });
+        *STATS.lock().unwrap() = Some(Stats {
+            freq,
+            streams: HashMap::new(),
+        });
 
         let name = wide(SESSION_NAME);
         let mut control = CONTROLTRACE_HANDLE { Value: 0 };
@@ -112,7 +115,14 @@ impl Session {
 impl Drop for Session {
     fn drop(&mut self) {
         let mut props = properties();
-        unsafe { ControlTraceW(self.control, null(), &mut props.props, EVENT_TRACE_CONTROL_STOP) };
+        unsafe {
+            ControlTraceW(
+                self.control,
+                null(),
+                &mut props.props,
+                EVENT_TRACE_CONTROL_STOP,
+            )
+        };
     }
 }
 
@@ -226,7 +236,9 @@ pub fn fps(pid: u32) -> Option<f64> {
 /// Per-stream rates for `pid`, for --debug output.
 pub fn debug_streams(pid: u32) -> Vec<(u16, usize)> {
     let guard = STATS.lock().unwrap();
-    let Some(stats) = guard.as_ref() else { return Vec::new() };
+    let Some(stats) = guard.as_ref() else {
+        return Vec::new();
+    };
     let mut out: Vec<_> = stats
         .streams
         .iter()

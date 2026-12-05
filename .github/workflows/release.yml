@@ -1,0 +1,91 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+# One run per tag, and a running release is never cancelled halfway.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  release:
+    name: Build and publish
+    runs-on: windows-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+
+    # No build cache: a cache restored from another run would feed the attested binary.
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The whole history, so the tagged commit can be found on master.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Tag matches the crate version
+        shell: bash
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
+          if [ "v$version" != "$TAG" ]; then
+            echo "::error::tag $TAG does not match the crate version $version"
+            exit 1
+          fi
+
+      - name: Tagged commit is on master
+        shell: bash
+        run: |
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/master; then
+            echo "::error::$GITHUB_SHA is not on master"
+            exit 1
+          fi
+
+      # The runner image ships rustup; this brings its stable toolchain up to date.
+      - name: Update Rust
+        run: rustup update stable --no-self-update && rustup default stable
+
+      # Panic messages keep source paths even with `strip`, so the runner's paths are rewritten.
+      - name: Remap build paths
+        shell: bash
+        run: |
+          cargo_home=${CARGO_HOME:-$HOME/.cargo}
+          echo "RUSTFLAGS=--remap-path-prefix=$GITHUB_WORKSPACE=. --remap-path-prefix=$cargo_home=/cargo" >> "$GITHUB_ENV"
+
+      - name: Build
+        run: cargo build --release --locked
+
+      # A fixed name keeps releases/latest/download/showfps.exe working across versions.
+      - name: Stage and checksum
+        shell: bash
+        run: |
+          mkdir dist
+          cp target/release/showfps.exe dist/
+          cd dist && sha256sum showfps.exe > SHA256SUMS
+
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: dist/*
+
+      # Releases are immutable once published, so assets go into a draft that is published by hand.
+      - name: Upload to draft release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release view "$TAG" > /dev/null 2>&1 ||
+            gh release create "$TAG" --draft --verify-tag --title "$TAG" --generate-notes
+          gh release upload "$TAG" dist/* --clobber

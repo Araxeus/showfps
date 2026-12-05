@@ -10,7 +10,6 @@ use std::mem::{size_of, zeroed};
 use std::ptr::{null, null_mut};
 use std::time::{Duration, Instant};
 
-use windows_sys::core::{w, PCWSTR};
 use windows_sys::Win32::Foundation::*;
 use windows_sys::Win32::Graphics::Gdi::*;
 use windows_sys::Win32::System::Console::AllocConsole;
@@ -20,6 +19,7 @@ use windows_sys::Win32::UI::HiDpi::*;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::*;
 use windows_sys::Win32::UI::Shell::*;
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
+use windows_sys::core::{PCWSTR, w};
 
 const TICK_MS: u32 = 250;
 
@@ -36,7 +36,12 @@ const DEFAULT_OFFSET_PX: f32 = 4.0;
 const OFFSET_UNITS: f32 = 100_000.0;
 
 // Clockwise from top right, the order the corner hotkey cycles through.
-pub const CORNERS: [PCWSTR; 4] = [w!("Top right"), w!("Bottom right"), w!("Bottom left"), w!("Top left")];
+pub const CORNERS: [PCWSTR; 4] = [
+    w!("Top right"),
+    w!("Bottom right"),
+    w!("Bottom left"),
+    w!("Top left"),
+];
 
 // COLORREF is 0x00BBGGRR.
 const GREEN: COLORREF = 0x0066_FF66;
@@ -67,8 +72,18 @@ pub struct SliderSpec {
 
 pub fn slider_spec(id: usize) -> SliderSpec {
     match id {
-        SLIDER_SIZE => SliderSpec { label: w!("Size"), min: 14, max: 86, step: 1 },
-        _ => SliderSpec { label: w!("Opacity"), min: 20, max: 100, step: 5 },
+        SLIDER_SIZE => SliderSpec {
+            label: w!("Size"),
+            min: 14,
+            max: 86,
+            step: 1,
+        },
+        _ => SliderSpec {
+            label: w!("Opacity"),
+            min: 20,
+            max: 100,
+            step: 5,
+        },
     }
 }
 
@@ -161,9 +176,26 @@ fn main() {
         };
         RegisterClassW(&wc);
 
-        let hwnd = CreateWindowExW(ex_style(false), class, w!("showfps"), WS_POPUP, 0, 0, 0, 0, null_mut(), null_mut(), instance, null());
+        let hwnd = CreateWindowExW(
+            ex_style(false),
+            class,
+            w!("showfps"),
+            WS_POPUP,
+            0,
+            0,
+            0,
+            0,
+            null_mut(),
+            null_mut(),
+            instance,
+            null(),
+        );
 
-        let offset = |name| settings::load(name).map_or(DEFAULT_OFFSET_PX / REFERENCE_HEIGHT, |v| v as f32 / OFFSET_UNITS);
+        let offset = |name| {
+            settings::load(name).map_or(DEFAULT_OFFSET_PX / REFERENCE_HEIGHT, |v| {
+                v as f32 / OFFSET_UNITS
+            })
+        };
         APP.with(|app| {
             *app.borrow_mut() = Some(App {
                 hwnd,
@@ -215,7 +247,11 @@ fn load_slider(id: usize, name: PCWSTR, default: i32) -> i32 {
 /// Click-through and non-activating normally; draggable and focusable in move mode.
 fn ex_style(moving: bool) -> u32 {
     let base = WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TOOLWINDOW;
-    if moving { base } else { base | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE }
+    if moving {
+        base
+    } else {
+        base | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE
+    }
 }
 
 fn tray_icon(hwnd: HWND, instance: HINSTANCE) -> NOTIFYICONDATAW {
@@ -236,7 +272,12 @@ fn tray_icon(hwnd: HWND, instance: HINSTANCE) -> NOTIFYICONDATAW {
     data
 }
 
-unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn wnd_proc(
+    hwnd: HWND,
+    msg: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
     let moving = with_app(|app| app.moving).unwrap_or(false);
     match msg {
         WM_TIMER => _ = with_app(tick),
@@ -318,7 +359,10 @@ pub fn slider_value(id: usize) -> (i32, String) {
     with_app(|app| match id {
         SLIDER_SIZE => {
             let height = monitor_height(monitor_rect(app.target));
-            (app.text_px, format!("{} px", scaled(app.text_px as f32, height)))
+            (
+                app.text_px,
+                format!("{} px", scaled(app.text_px as f32, height)),
+            )
         }
         _ => (app.opacity, format!("{}%", app.opacity)),
     })
@@ -364,7 +408,10 @@ fn start_drag(app: &mut App) {
         GetCursorPos(&mut cursor);
         SetCapture(app.hwnd);
     }
-    app.drag = Some(POINT { x: cursor.x - app.window_origin.x, y: cursor.y - app.window_origin.y });
+    app.drag = Some(POINT {
+        x: cursor.x - app.window_origin.x,
+        y: cursor.y - app.window_origin.y,
+    });
 }
 
 /// Moves the window with the cursor. The window may go partly off-screen;
@@ -375,7 +422,15 @@ fn drag(app: &mut App) {
     unsafe {
         GetCursorPos(&mut cursor);
         let flags = SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE;
-        SetWindowPos(app.hwnd, null_mut(), cursor.x - grab.x, cursor.y - grab.y, 0, 0, flags);
+        SetWindowPos(
+            app.hwnd,
+            null_mut(),
+            cursor.x - grab.x,
+            cursor.y - grab.y,
+            0,
+            0,
+            flags,
+        );
     }
 }
 
@@ -386,13 +441,20 @@ fn finish_drag(app: &mut App) {
     unsafe { ReleaseCapture() };
     let mut window: RECT = unsafe { zeroed() };
     unsafe { GetWindowRect(app.hwnd, &mut window) };
-    let (dx, dy) = (window.left - app.window_origin.x, window.top - app.window_origin.y);
+    let (dx, dy) = (
+        window.left - app.window_origin.x,
+        window.top - app.window_origin.y,
+    );
     place_text(app, offset_rect(app.text_rect, dx, dy));
 }
 
 /// Arrow keys nudge by 1 px, or 10 px with Shift. Enter or Escape ends move mode.
 fn move_key(app: &mut App, key: u16) {
-    let step = if unsafe { GetKeyState(VK_SHIFT as i32) } < 0 { 10 } else { 1 };
+    let step = if unsafe { GetKeyState(VK_SHIFT as i32) } < 0 {
+        10
+    } else {
+        1
+    };
     let (dx, dy) = match key {
         VK_LEFT => (-step, 0),
         VK_RIGHT => (step, 0),
@@ -423,8 +485,16 @@ fn place_text(app: &mut App, rect: RECT) {
     };
     settings::save(w!("corner"), app.corner as u32);
 
-    let x = if right { monitor.right - rect.right } else { rect.left - monitor.left };
-    let y = if bottom { monitor.bottom - rect.bottom } else { rect.top - monitor.top };
+    let x = if right {
+        monitor.right - rect.right
+    } else {
+        rect.left - monitor.left
+    };
+    let y = if bottom {
+        monitor.bottom - rect.bottom
+    } else {
+        rect.top - monitor.top
+    };
     let height = monitor_height(monitor) as f32;
     save_position(app, x.max(0) as f32 / height, y.max(0) as f32 / height);
 
@@ -500,16 +570,32 @@ fn tick(app: &mut App) {
         };
 
         if app.drawn.as_ref() != Some(&drawn) {
-            let style = render::Style { px: drawn.px, color: drawn.color, opacity: drawn.opacity, backdrop: drawn.backdrop };
+            let style = render::Style {
+                px: drawn.px,
+                color: drawn.color,
+                opacity: drawn.opacity,
+                backdrop: drawn.backdrop,
+            };
             let (corner, (ox, oy)) = (drawn.corner, drawn.offset);
             app.text_rect = render::draw(app.hwnd, &drawn.text, &style, |w, h| {
-                let x = if corner < 2 { monitor.right - ox - w } else { monitor.left + ox };
-                let y = if corner == 0 || corner == 3 { monitor.top + oy } else { monitor.bottom - oy - h };
+                let x = if corner < 2 {
+                    monitor.right - ox - w
+                } else {
+                    monitor.left + ox
+                };
+                let y = if corner == 0 || corner == 3 {
+                    monitor.top + oy
+                } else {
+                    monitor.bottom - oy - h
+                };
                 (x, y)
             });
             let mut window: RECT = zeroed();
             GetWindowRect(app.hwnd, &mut window);
-            app.window_origin = POINT { x: window.left, y: window.top };
+            app.window_origin = POINT {
+                x: window.left,
+                y: window.top,
+            };
             app.drawn = Some(drawn);
         }
 
@@ -525,7 +611,12 @@ fn scaled(px_at_1080: f32, height: i32) -> i32 {
 }
 
 fn offset_rect(r: RECT, dx: i32, dy: i32) -> RECT {
-    RECT { left: r.left + dx, top: r.top + dy, right: r.right + dx, bottom: r.bottom + dy }
+    RECT {
+        left: r.left + dx,
+        top: r.top + dy,
+        right: r.right + dx,
+        bottom: r.bottom + dy,
+    }
 }
 
 fn monitor_height(r: RECT) -> i32 {
